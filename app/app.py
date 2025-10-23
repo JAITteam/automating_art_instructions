@@ -2157,5 +2157,5 @@ def handle_exception(e):
 if __name__ == "__main__":
     # Load logo database at startup
     load_logo_database()
-    webbrowser.open("http://127.0.0.1:5000/")
-    app.run(debug=True)
+    webbrowser.open("http://127.0.0.1:5001/")
+    app.run(debug=True, port=5001)
