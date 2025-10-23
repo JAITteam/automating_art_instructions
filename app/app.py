@@ -40,15 +40,28 @@ progress_status = {}  # Dictionary to store progress for each session
 
 def update_progress(session_id, status, progress=0, message="", current_step="", total_steps=0):
     """Update progress status for a session"""
-    if session_id in progress_status:
-        progress_status[session_id].update({
-            'status': status,  # 'processing', 'completed', 'error'
-            'progress': progress,  # 0-100
-            'message': message,
-            'current_step': current_step,
-            'total_steps': total_steps,
-            'timestamp': time.time()
-        })
+    try:
+        if session_id in progress_status:
+            progress_status[session_id].update({
+                'status': status,  # 'processing', 'completed', 'error'
+                'progress': progress,  # 0-100
+                'message': message,
+                'current_step': current_step,
+                'total_steps': total_steps,
+                'timestamp': time.time()
+            })
+        else:
+            # Initialize progress status if it doesn't exist
+            progress_status[session_id] = {
+                'status': status,
+                'progress': progress,
+                'message': message,
+                'current_step': current_step,
+                'total_steps': total_steps,
+                'timestamp': time.time()
+            }
+    except Exception as e:
+        print(f"Error updating progress for session {session_id}: {e}")
 
 def load_logo_database():
     """Load the logo database into memory"""
@@ -2083,31 +2096,63 @@ def progress_page(session_id):
 @app.route("/api/progress/<session_id>")
 def get_progress(session_id):
     """API endpoint to get current progress"""
-    if session_id in progress_status:
-        return jsonify(progress_status[session_id])
-    else:
+    try:
+        if session_id in progress_status:
+            return jsonify(progress_status[session_id])
+        else:
+            return jsonify({
+                'status': 'not_found',
+                'progress': 0,
+                'message': 'Processing session not found',
+                'current_step': '',
+                'total_steps': 0
+            })
+    except Exception as e:
+        print(f"Error in get_progress API: {e}")
         return jsonify({
-            'status': 'not_found',
+            'status': 'error',
             'progress': 0,
-            'message': 'Processing session not found',
-            'current_step': '',
+            'message': f'API Error: {str(e)}',
+            'current_step': 'Error',
             'total_steps': 0
         })
 
 @app.route("/download/<session_id>")
 def download_file_with_session(session_id):
     """Download file after processing complete"""
-    if session_id in progress_status and progress_status[session_id]['status'] == 'completed':
-        # Clean up progress status
-        del progress_status[session_id]
-        return send_file(os.path.join(OUTPUT_FOLDER, ZIP_NAME), as_attachment=True)
-    else:
+    try:
+        if session_id in progress_status and progress_status[session_id]['status'] == 'completed':
+            # Clean up progress status
+            del progress_status[session_id]
+            return send_file(os.path.join(OUTPUT_FOLDER, ZIP_NAME), as_attachment=True)
+        else:
+            return redirect(url_for('upload_file'))
+    except Exception as e:
+        print(f"Error in download endpoint: {e}")
         return redirect(url_for('upload_file'))
 
 @app.route("/download")
 def download_file():
     success_msg = request.args.get('success', '')
     return send_file(os.path.join(OUTPUT_FOLDER, ZIP_NAME), as_attachment=True)
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    """Global error handler to ensure JSON responses for API endpoints"""
+    print(f"Unhandled exception: {e}")
+    
+    # Check if the request is for an API endpoint
+    if request.path.startswith('/api/'):
+        return jsonify({
+            'status': 'error',
+            'progress': 0,
+            'message': f'Server Error: {str(e)}',
+            'current_step': 'Error',
+            'total_steps': 0
+        }), 500
+    
+    # For non-API requests, return the default error page
+    return f"An error occurred: {str(e)}", 500
 
 if __name__ == "__main__":
     # Load logo database at startup
