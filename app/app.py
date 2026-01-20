@@ -3,6 +3,7 @@ import pandas as pd
 from fpdf import FPDF
 import os
 import zipfile
+import json
 from werkzeug.utils import secure_filename
 from PIL import Image  # Added for image dimension detection
 from datetime import datetime  # Added for date formatting
@@ -32,8 +33,155 @@ os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 os.makedirs(LOGO_DB_FOLDER, exist_ok=True)
 os.makedirs(LOGO_IMAGES_FOLDER, exist_ok=True)
 
+# Styles storage file path
+STYLES_FILE = os.path.join(BASE_DIR, "..", "styles.json")
+
 # Global variable to store logo database
 logo_database = None
+
+
+# ============================================
+# STYLE MANAGEMENT FUNCTIONS
+# ============================================
+
+def load_styles_from_file():
+    """
+    Load styles directly from the JSON file.
+    IMPORTANT: Always reads fresh data from disk to avoid stale cache issues.
+    This fixes the bug where margin values showed previously filled values.
+    """
+    try:
+        if os.path.exists(STYLES_FILE):
+            with open(STYLES_FILE, 'r') as f:
+                data = json.load(f)
+                return data.get('styles', [])
+        return []
+    except Exception as e:
+        print(f"Error loading styles: {e}")
+        return []
+
+
+def save_styles_to_file(styles):
+    """
+    Save styles to the JSON file immediately.
+    IMPORTANT: Writes data synchronously to ensure persistence before redirect.
+    This fixes the bug where margin values weren't reflected after save.
+    """
+    try:
+        with open(STYLES_FILE, 'w') as f:
+            json.dump({'styles': styles}, f, indent=2)
+        # Force file system sync to ensure data is written
+        f.flush()
+        os.fsync(f.fileno()) if hasattr(f, 'fileno') else None
+        return True
+    except Exception as e:
+        print(f"Error saving styles: {e}")
+        return False
+
+
+def get_style_by_id(style_id):
+    """
+    Get a specific style by ID.
+    Always loads fresh data from file.
+    """
+    styles = load_styles_from_file()
+    for style in styles:
+        if style.get('id') == style_id:
+            return style
+    return None
+
+
+def get_active_style():
+    """
+    Get the currently active style.
+    Always loads fresh data from file.
+    """
+    styles = load_styles_from_file()
+    for style in styles:
+        if style.get('is_active', False):
+            return style
+    return None
+
+
+def create_style(style_data):
+    """
+    Create a new style and save immediately.
+    Returns the created style with its new ID.
+    """
+    styles = load_styles_from_file()
+    
+    # Generate new ID
+    new_id = str(uuid.uuid4())[:8]
+    
+    # Create style object with explicit margin values from form data
+    new_style = {
+        'id': new_id,
+        'name': style_data.get('style_name', 'Unnamed Style'),
+        'margin_top': float(style_data.get('margin_top', 0.8)),
+        'margin_bottom': float(style_data.get('margin_bottom', 0.8)),
+        'margin_left': float(style_data.get('margin_left', 0.8)),
+        'margin_right': float(style_data.get('margin_right', 0.8)),
+        'image_margin': float(style_data.get('image_margin', 5)),
+        'page_width': float(style_data.get('page_width', 190.5)),
+        'page_height': float(style_data.get('page_height', 254.0)),
+        'font_size': float(style_data.get('font_size', 8.5)),
+        'is_active': len(styles) == 0,  # First style is active by default
+        'created_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'updated_at': None
+    }
+    
+    styles.append(new_style)
+    save_styles_to_file(styles)
+    
+    return new_style
+
+
+def update_style(style_id, style_data):
+    """
+    Update an existing style with new margin values.
+    CRITICAL: This function directly updates the style with the new values
+    from the form and saves immediately to fix the display bug.
+    """
+    styles = load_styles_from_file()
+    
+    for i, style in enumerate(styles):
+        if style.get('id') == style_id:
+            # Update with new values - explicitly set each margin value
+            styles[i]['name'] = style_data.get('style_name', style['name'])
+            styles[i]['margin_top'] = float(style_data.get('margin_top', style['margin_top']))
+            styles[i]['margin_bottom'] = float(style_data.get('margin_bottom', style['margin_bottom']))
+            styles[i]['margin_left'] = float(style_data.get('margin_left', style['margin_left']))
+            styles[i]['margin_right'] = float(style_data.get('margin_right', style['margin_right']))
+            styles[i]['image_margin'] = float(style_data.get('image_margin', style['image_margin']))
+            styles[i]['page_width'] = float(style_data.get('page_width', style['page_width']))
+            styles[i]['page_height'] = float(style_data.get('page_height', style['page_height']))
+            styles[i]['font_size'] = float(style_data.get('font_size', style['font_size']))
+            styles[i]['updated_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            
+            # Save immediately after update
+            save_styles_to_file(styles)
+            return styles[i]
+    
+    return None
+
+
+def delete_style(style_id):
+    """Delete a style by ID"""
+    styles = load_styles_from_file()
+    styles = [s for s in styles if s.get('id') != style_id]
+    save_styles_to_file(styles)
+    return True
+
+
+def set_active_style(style_id):
+    """Set a style as the active style"""
+    styles = load_styles_from_file()
+    
+    for i, style in enumerate(styles):
+        styles[i]['is_active'] = (style.get('id') == style_id)
+    
+    save_styles_to_file(styles)
+    return True
 
 # Progress tracking
 progress_status = {}  # Dictionary to store progress for each session
@@ -2108,6 +2256,174 @@ def download_file_with_session(session_id):
 def download_file():
     success_msg = request.args.get('success', '')
     return send_file(os.path.join(OUTPUT_FOLDER, ZIP_NAME), as_attachment=True)
+
+
+# ============================================
+# STYLE WIZARD ROUTES
+# ============================================
+
+@app.route("/style-wizard", methods=["GET", "POST"])
+def style_wizard():
+    """
+    Style Wizard page for creating new styles.
+    
+    GET: Display the style wizard form
+    POST: Create a new style with the submitted margin values
+    
+    IMPORTANT: On POST, we create the style and redirect to view-all-styles
+    to ensure fresh data is loaded and the new margin values are displayed.
+    """
+    if request.method == "POST":
+        # Get form data - explicitly extract each margin value
+        style_data = {
+            'style_name': request.form.get('style_name', '').strip(),
+            'margin_top': request.form.get('margin_top', '0.8'),
+            'margin_bottom': request.form.get('margin_bottom', '0.8'),
+            'margin_left': request.form.get('margin_left', '0.8'),
+            'margin_right': request.form.get('margin_right', '0.8'),
+            'image_margin': request.form.get('image_margin', '5'),
+            'page_width': request.form.get('page_width', '190.5'),
+            'page_height': request.form.get('page_height', '254.0'),
+            'font_size': request.form.get('font_size', '8.5')
+        }
+        
+        # Validate style name
+        if not style_data['style_name']:
+            return render_template("style_wizard.html", 
+                                 error_message="Please enter a style name.",
+                                 style=style_data)
+        
+        # Create the style - this saves immediately to file
+        new_style = create_style(style_data)
+        
+        # Redirect to view-all-styles with success message
+        # Using redirect ensures a fresh page load with fresh data from file
+        return redirect(url_for('view_all_styles', 
+                               success=f"Style '{new_style['name']}' created successfully!"))
+    
+    # GET request - show empty form
+    return render_template("style_wizard.html")
+
+
+@app.route("/style-wizard/edit/<style_id>", methods=["GET", "POST"])
+def edit_style(style_id):
+    """
+    Edit an existing style.
+    
+    GET: Load the style from file and display in form
+    POST: Update the style with new margin values
+    
+    CRITICAL FIX: Always load fresh data from file, never use cached/session data.
+    This ensures the correct current values are shown and updated values persist.
+    """
+    if request.method == "POST":
+        # Get form data with new margin values
+        style_data = {
+            'style_name': request.form.get('style_name', '').strip(),
+            'margin_top': request.form.get('margin_top', '0.8'),
+            'margin_bottom': request.form.get('margin_bottom', '0.8'),
+            'margin_left': request.form.get('margin_left', '0.8'),
+            'margin_right': request.form.get('margin_right', '0.8'),
+            'image_margin': request.form.get('image_margin', '5'),
+            'page_width': request.form.get('page_width', '190.5'),
+            'page_height': request.form.get('page_height', '254.0'),
+            'font_size': request.form.get('font_size', '8.5')
+        }
+        
+        # Validate style name
+        if not style_data['style_name']:
+            # Load style from file for re-display
+            style = get_style_by_id(style_id)
+            return render_template("style_wizard.html", 
+                                 error_message="Please enter a style name.",
+                                 style=style,
+                                 edit_mode=True)
+        
+        # Update the style - this saves immediately to file
+        updated_style = update_style(style_id, style_data)
+        
+        if updated_style:
+            # Redirect to view-all-styles to see updated values
+            # This ensures fresh data is loaded from file
+            return redirect(url_for('view_all_styles', 
+                                   success=f"Style '{updated_style['name']}' updated successfully!"))
+        else:
+            return redirect(url_for('view_all_styles', 
+                                   error="Style not found."))
+    
+    # GET request - load style fresh from file and display
+    style = get_style_by_id(style_id)
+    
+    if not style:
+        return redirect(url_for('view_all_styles', error="Style not found."))
+    
+    # Convert style dict to format expected by template
+    template_style = {
+        'id': style['id'],
+        'name': style['name'],
+        'margin_top': style['margin_top'],
+        'margin_bottom': style['margin_bottom'],
+        'margin_left': style['margin_left'],
+        'margin_right': style['margin_right'],
+        'image_margin': style['image_margin'],
+        'page_width': style['page_width'],
+        'page_height': style['page_height'],
+        'font_size': style['font_size']
+    }
+    
+    return render_template("style_wizard.html", 
+                         style=template_style, 
+                         edit_mode=True)
+
+
+@app.route("/styles")
+def view_all_styles():
+    """
+    View All Styles page.
+    
+    CRITICAL FIX: Always loads fresh data from the styles file.
+    This ensures that any margin values entered in the style wizard
+    are correctly displayed here, fixing the bug where previously
+    filled values were shown instead of the current values.
+    """
+    # Get any success/error messages from query params
+    success_message = request.args.get('success', '')
+    error_message = request.args.get('error', '')
+    
+    # ALWAYS load fresh styles from file - never use cached data
+    # This is the key fix for the margin display bug
+    styles = load_styles_from_file()
+    
+    return render_template("view_all_styles.html", 
+                         styles=styles,
+                         success_message=success_message,
+                         error_message=error_message)
+
+
+@app.route("/styles/delete/<style_id>")
+def delete_style_route(style_id):
+    """Delete a style by ID"""
+    style = get_style_by_id(style_id)
+    style_name = style['name'] if style else 'Unknown'
+    
+    delete_style(style_id)
+    
+    return redirect(url_for('view_all_styles', 
+                           success=f"Style '{style_name}' deleted successfully!"))
+
+
+@app.route("/styles/activate/<style_id>")
+def activate_style_route(style_id):
+    """Set a style as the active style"""
+    style = get_style_by_id(style_id)
+    
+    if style:
+        set_active_style(style_id)
+        return redirect(url_for('view_all_styles', 
+                               success=f"Style '{style['name']}' is now active!"))
+    
+    return redirect(url_for('view_all_styles', error="Style not found."))
+
 
 if __name__ == "__main__":
     # Load logo database at startup

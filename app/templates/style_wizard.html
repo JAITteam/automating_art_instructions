@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Style Wizard - PDF Configuration</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input[type="text"], input[type="number"], select {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        input[type="text"]:focus, input[type="number"]:focus, select:focus {
+            border-color: #007bff;
+            outline: none;
+        }
+        .btn {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+        }
+        .btn:hover {
+            background-color: #0056b3;
+        }
+        .btn-secondary {
+            background-color: #6c757d;
+        }
+        .btn-secondary:hover {
+            background-color: #545b62;
+        }
+        .help-text {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+        .info-box {
+            background-color: #e7f3ff;
+            border: 1px solid #b3d9ff;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        .info-box h3 {
+            margin-top: 0;
+            color: #0056b3;
+        }
+        .margin-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .preview-box {
+            border: 2px dashed #007bff;
+            padding: 20px;
+            margin-top: 20px;
+            position: relative;
+            min-height: 150px;
+            background-color: #f8f9fa;
+        }
+        .preview-inner {
+            border: 1px solid #333;
+            background-color: white;
+            padding: 10px;
+            min-height: 100px;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .preview-label {
+            position: absolute;
+            background-color: #007bff;
+            color: white;
+            padding: 2px 8px;
+            font-size: 12px;
+            border-radius: 3px;
+        }
+        .preview-label.top { top: 5px; left: 50%; transform: translateX(-50%); }
+        .preview-label.bottom { bottom: 5px; left: 50%; transform: translateX(-50%); }
+        .preview-label.left { left: 5px; top: 50%; transform: translateY(-50%); }
+        .preview-label.right { right: 5px; top: 50%; transform: translateY(-50%); }
+        .nav-links {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .nav-links a {
+            margin: 0 10px;
+            color: #007bff;
+            text-decoration: none;
+        }
+        .nav-links a:hover {
+            text-decoration: underline;
+        }
+        .success-message {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        .error-message {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Style Wizard - PDF Configuration</h1>
+        
+        <div class="nav-links">
+            <a href="/">📁 Upload Files</a>
+            <a href="/styles">📋 View All Styles</a>
+        </div>
+
+        {% if success_message %}
+        <div class="success-message">
+            {{ success_message }}
+        </div>
+        {% endif %}
+
+        {% if error_message %}
+        <div class="error-message">
+            {{ error_message }}
+        </div>
+        {% endif %}
+
+        <div class="info-box">
+            <h3>📐 Configure PDF Styling</h3>
+            <p>Use this wizard to configure margins and styling options for your art instruction PDFs.</p>
+        </div>
+
+        <form method="POST" action="/style-wizard" id="styleForm">
+            <div class="form-group">
+                <label for="style_name">Style Name:</label>
+                <input type="text" id="style_name" name="style_name" placeholder="Enter a name for this style" required value="{{ style.name if style else '' }}">
+                <div class="help-text">Give your style a descriptive name (e.g., "Standard Layout", "Compact")</div>
+            </div>
+
+            <h3>📏 Margin Settings (in mm)</h3>
+            <div class="margin-group">
+                <div class="form-group">
+                    <label for="margin_top">Top Margin:</label>
+                    <input type="number" id="margin_top" name="margin_top" step="0.1" min="0" max="50" value="{{ style.margin_top if style else '0.8' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="margin_bottom">Bottom Margin:</label>
+                    <input type="number" id="margin_bottom" name="margin_bottom" step="0.1" min="0" max="50" value="{{ style.margin_bottom if style else '0.8' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="margin_left">Left Margin:</label>
+                    <input type="number" id="margin_left" name="margin_left" step="0.1" min="0" max="50" value="{{ style.margin_left if style else '0.8' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="margin_right">Right Margin:</label>
+                    <input type="number" id="margin_right" name="margin_right" step="0.1" min="0" max="50" value="{{ style.margin_right if style else '0.8' }}" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="image_margin">Image Spacing Margin:</label>
+                <input type="number" id="image_margin" name="image_margin" step="0.5" min="0" max="20" value="{{ style.image_margin if style else '5' }}" required>
+                <div class="help-text">Spacing between logo images in mm</div>
+            </div>
+
+            <h3>🖨️ Page Settings</h3>
+            <div class="margin-group">
+                <div class="form-group">
+                    <label for="page_width">Page Width (mm):</label>
+                    <input type="number" id="page_width" name="page_width" step="0.1" min="100" max="300" value="{{ style.page_width if style else '190.5' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="page_height">Page Height (mm):</label>
+                    <input type="number" id="page_height" name="page_height" step="0.1" min="100" max="400" value="{{ style.page_height if style else '254.0' }}" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="font_size">Base Font Size:</label>
+                <input type="number" id="font_size" name="font_size" step="0.5" min="6" max="16" value="{{ style.font_size if style else '8.5' }}" required>
+                <div class="help-text">Default font size in points</div>
+            </div>
+
+            <div class="preview-box" id="previewBox">
+                <span class="preview-label top" id="labelTop">Top: 0.8mm</span>
+                <span class="preview-label bottom" id="labelBottom">Bottom: 0.8mm</span>
+                <span class="preview-label left" id="labelLeft">Left: 0.8mm</span>
+                <span class="preview-label right" id="labelRight">Right: 0.8mm</span>
+                <div class="preview-inner" id="previewInner">
+                    <span>PDF Content Area</span>
+                </div>
+            </div>
+
+            {% if edit_mode %}
+            <input type="hidden" name="style_id" value="{{ style.id }}">
+            <button type="submit" class="btn">💾 Update Style</button>
+            {% else %}
+            <button type="submit" class="btn">💾 Save Style</button>
+            {% endif %}
+            
+            <a href="/styles" class="btn btn-secondary" style="display: block; text-align: center; text-decoration: none; margin-top: 10px;">📋 View All Styles</a>
+        </form>
+    </div>
+
+    <script>
+        // Live preview update
+        function updatePreview() {
+            const marginTop = document.getElementById('margin_top').value;
+            const marginBottom = document.getElementById('margin_bottom').value;
+            const marginLeft = document.getElementById('margin_left').value;
+            const marginRight = document.getElementById('margin_right').value;
+            
+            document.getElementById('labelTop').textContent = 'Top: ' + marginTop + 'mm';
+            document.getElementById('labelBottom').textContent = 'Bottom: ' + marginBottom + 'mm';
+            document.getElementById('labelLeft').textContent = 'Left: ' + marginLeft + 'mm';
+            document.getElementById('labelRight').textContent = 'Right: ' + marginRight + 'mm';
+            
+            // Update preview box padding to visualize margins
+            const previewBox = document.getElementById('previewBox');
+            const scale = 3; // Scale factor for visualization
+            previewBox.style.paddingTop = (parseFloat(marginTop) * scale) + 'px';
+            previewBox.style.paddingBottom = (parseFloat(marginBottom) * scale) + 'px';
+            previewBox.style.paddingLeft = (parseFloat(marginLeft) * scale) + 'px';
+            previewBox.style.paddingRight = (parseFloat(marginRight) * scale) + 'px';
+        }
+        
+        // Add event listeners to margin inputs
+        document.getElementById('margin_top').addEventListener('input', updatePreview);
+        document.getElementById('margin_bottom').addEventListener('input', updatePreview);
+        document.getElementById('margin_left').addEventListener('input', updatePreview);
+        document.getElementById('margin_right').addEventListener('input', updatePreview);
+        
+        // Initial preview update
+        updatePreview();
+    </script>
+</body>
+</html>
